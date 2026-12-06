@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
@@ -35,8 +36,21 @@ class FlujoEventosTest {
 
     @Before fun limpiarSesion() { FirebaseAuth.getInstance().signOut() }
 
-    private fun captura(nombre: String) {
+    private fun cerrarTeclado() {
+        try { Espresso.closeSoftKeyboard() } catch (e: Throwable) { }
         regla.waitForIdle()
+    }
+
+    private fun esperarTexto(tag: String, texto: String, msTope: Long) {
+        irA(hasTestTag(tag))
+        regla.waitUntil(msTope) {
+            regla.onAllNodes(hasTestTag(tag) and hasText(texto, substring = true), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun captura(nombre: String) {
+        cerrarTeclado()
         Thread.sleep(800)
         val inst = InstrumentationRegistry.getInstrumentation()
         val bmp: Bitmap = inst.uiAutomation.takeScreenshot() ?: return
@@ -67,6 +81,7 @@ class FlujoEventosTest {
         regla.onNodeWithTag("tipo_$tipo").performClick()
         regla.onNodeWithTag("campo_titulo").performTextReplacement(titulo)
         regla.onNodeWithTag("campo_descripcion").performTextReplacement(descripcion)
+        cerrarTeclado()
         irA(hasTestTag("boton_guardar"))
         if (critico) regla.onNodeWithTag("check_critico").performClick()
         regla.onNodeWithTag("boton_guardar").performClick()
@@ -92,14 +107,20 @@ class FlujoEventosTest {
         // 2. Sin conexión: el evento se guarda en el dispositivo y queda pendiente
         irA(hasTestTag("switch_sin_conexion"))
         regla.onNodeWithTag("switch_sin_conexion").performClick()
-        Thread.sleep(1500)
+        regla.waitUntil(10_000) {
+            regla.onAllNodes(hasText("Sin conexión"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        Thread.sleep(2000)
         llenarYGuardar("Visita técnica sin señal", "Registrado en zona rural sin cobertura", "visita")
+        captura("04a_guardado_sin_conexion")
+        esperarTexto("contador_pendientes", "1 pendiente", 20_000)
         esperarTarjeta("Visita técnica sin señal", "Pendiente", 20_000)
         captura("04_evento_pendiente_sin_conexion")
 
         // 3. Al volver la conexión el SDK sincroniza solo
         irA(hasTestTag("switch_sin_conexion"))
         regla.onNodeWithTag("switch_sin_conexion").performClick()
+        esperarTexto("contador_pendientes", "0 pendiente", 40_000)
         esperarTarjeta("Visita técnica sin señal", "Sincronizado", 40_000)
         captura("05_sincronizado_al_volver_conexion")
     }

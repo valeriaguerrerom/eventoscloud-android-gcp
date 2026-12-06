@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -149,6 +150,7 @@ fun PantallaEventos(estado: EstadoUi, vm: EventosViewModel, snackbar: SnackbarHo
     var sede by rememberSaveable { mutableStateOf("Sede Pasto") }
     var critico by rememberSaveable { mutableStateOf(false) }
     val pendientes = estado.eventos.count { it.pendiente }
+    val foco = LocalFocusManager.current
 
     Scaffold(
         topBar = {
@@ -201,7 +203,7 @@ fun PantallaEventos(estado: EstadoUi, vm: EventosViewModel, snackbar: SnackbarHo
                         }
                         Button(
                             onClick = {
-                                if (vm.registrar(tipo, titulo, descripcion, sede, critico)) { titulo = ""; descripcion = ""; critico = false }
+                                if (vm.registrar(tipo, titulo, descripcion, sede, critico)) { titulo = ""; descripcion = ""; critico = false; foco.clearFocus() }
                             },
                             modifier = Modifier.fillMaxWidth().testTag("boton_guardar"),
                         ) { Text("Guardar evento") }
