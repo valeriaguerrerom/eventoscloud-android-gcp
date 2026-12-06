@@ -77,7 +77,8 @@ jobs:
       - name: Compilar APK de prueba
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug assembleDebugAndroidTest
+          ./gradlew assembleDebug assembleDebugAndroidTest 2>&1 | tee compilacion_prueba.log
+          test ${PIPESTATUS[0]} -eq 0 || { grep -E "^e: |error:|What went wrong" -A2 compilacion_prueba.log | head -20 | while read -r l; do echo "::error title=compilacion::$l"; done; exit 1; }
 
       - name: Ejecutar prueba E2E en el emulador de Android (API 34)
         uses: reactivecircus/android-emulator-runner@v2
