@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "eventos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "sede", "order": "ASCENDING" },
+        { "fieldPath": "creadoEnServidor", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

@@ -1,0 +1,40 @@
+rules_version = '2';
+// Reglas de seguridad de Cloud Firestore para EventosCloud.
+// Se evalúan en los servidores de Google antes de cada lectura o escritura.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticado() { return request.auth != null; }
+    function rol() { return request.auth.token.get('rol', 'registrador'); }
+    function esSupervisor() { return rol() in ['supervisor', 'admin']; }
+
+    function eventoValido(d) {
+      return d.keys().hasAll(['tipo', 'titulo', 'sede', 'creadoPor', 'creadoEnDispositivo', 'version'])
+        && d.tipo in ['incidente', 'visita', 'mantenimiento', 'novedad']
+        && d.titulo is string && d.titulo.size() >= 3 && d.titulo.size() <= 120
+        && (!('descripcion' in d) || (d.descripcion is string && d.descripcion.size() <= 2000))
+        && d.prioridad in ['normal', 'critica'];
+    }
+
+    match /organizaciones/{org}/eventos/{eventoId} {
+      // El registrador ve sus propios eventos; supervisor y admin ven todos los de la organización.
+      allow read: if autenticado() && (resource.data.creadoPor == request.auth.uid || esSupervisor());
+      // Solo se crea a nombre propio y con datos válidos.
+      allow create: if autenticado()
+        && request.resource.data.creadoPor == request.auth.uid
+        && eventoValido(request.resource.data);
+      // Solo supervisores editan, sin cambiar el autor.
+      allow update: if autenticado() && esSupervisor()
+        && request.resource.data.creadoPor == resource.data.creadoPor
+        && eventoValido(request.resource.data);
+      // Los eventos no se borran: se anulan con un campo de estado.
+      allow delete: if false;
+    }
+
+    // La auditoría solo la escribe el backend (Cloud Functions con cuenta de servicio).
+    match /organizaciones/{org}/auditoria/{registro} {
+      allow read: if autenticado() && rol() == 'admin';
+      allow write: if false;
+    }
+  }
+}
