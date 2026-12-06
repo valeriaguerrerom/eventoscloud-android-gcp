@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.and
+import androidx.compose.ui.test.or
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -48,11 +52,24 @@ class FlujoEventosTest {
         resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    private fun irA(nodo: SemanticsMatcher) {
+        regla.onNodeWithTag("pantalla_eventos").performScrollToNode(nodo)
+    }
+
+    /** La lista es perezosa (LazyColumn): hay que desplazarse hasta la tarjeta para que exista en pantalla. */
+    private fun esperarTarjeta(titulo: String, estado: String, msTope: Long) {
+        val nodo = hasTestTag("evento_$titulo") and (hasText(estado) or hasAnyDescendant(hasText(estado)))
+        regla.waitUntil(msTope) {
+            try { irA(nodo); true } catch (e: Throwable) { false }
+        }
+    }
+
     private fun llenarYGuardar(titulo: String, descripcion: String, tipo: String, critico: Boolean = false) {
-        regla.onNodeWithTag("pantalla_eventos").performScrollToNode(hasTestTag("campo_titulo"))
+        irA(hasTestTag("campo_titulo"))
         regla.onNodeWithTag("tipo_$tipo").performClick()
         regla.onNodeWithTag("campo_titulo").performTextReplacement(titulo)
         regla.onNodeWithTag("campo_descripcion").performTextReplacement(descripcion)
+        irA(hasTestTag("boton_guardar"))
         if (critico) regla.onNodeWithTag("check_critico").performClick()
         regla.onNodeWithTag("boton_guardar").performClick()
     }
@@ -66,24 +83,26 @@ class FlujoEventosTest {
         regla.waitUntilExactlyOneExists(hasTestTag("pantalla_eventos"), 30_000)
         captura("02_pantalla_principal")
 
-        // 1. Evento en línea: debe quedar sincronizado con Cloud Firestore
+        // 1. Eventos en línea: deben quedar sincronizados con Cloud Firestore
         llenarYGuardar("Fuga de agua en bodega 2", "Se detectó goteo en el techo de la bodega", "incidente", critico = true)
-        regla.waitUntilAtLeastOneExists(hasText("Sincronizado"), 20_000)
+        esperarTarjeta("Fuga de agua en bodega 2", "Sincronizado", 30_000)
         llenarYGuardar("Mantenimiento preventivo UPS", "Cambio de baterías del cuarto de equipos", "mantenimiento")
-        regla.waitUntil(20_000) { regla.onAllNodesWithTextCount("Sincronizado") >= 2 }
+        esperarTarjeta("Mantenimiento preventivo UPS", "Sincronizado", 30_000)
+        irA(hasText("Mis eventos", substring = true))
         captura("03_eventos_sincronizados")
 
         // 2. Sin conexión: el evento se guarda en el dispositivo y queda pendiente
+        irA(hasTestTag("switch_sin_conexion"))
         regla.onNodeWithTag("switch_sin_conexion").performClick()
         Thread.sleep(1500)
         llenarYGuardar("Visita técnica sin señal", "Registrado en zona rural sin cobertura", "visita")
-        regla.waitUntilAtLeastOneExists(hasText("Pendiente"), 15_000)
+        esperarTarjeta("Visita técnica sin señal", "Pendiente", 20_000)
         captura("04_evento_pendiente_sin_conexion")
 
         // 3. Al volver la conexión el SDK sincroniza solo
+        irA(hasTestTag("switch_sin_conexion"))
         regla.onNodeWithTag("switch_sin_conexion").performClick()
-        regla.waitUntil(30_000) { regla.onAllNodesWithTextCount("Pendiente") == 0 }
-        regla.waitUntil(10_000) { regla.onAllNodesWithTextCount("Sincronizado") >= 3 }
+        esperarTarjeta("Visita técnica sin señal", "Sincronizado", 40_000)
         captura("05_sincronizado_al_volver_conexion")
     }
 }
